@@ -722,19 +722,25 @@ Stream::_TransferCallback(void* cookie, status_t status, void* data,
 				(long)stream->fSubBufferBytes);
 		}
 
+		// the buffer that has just been played: it is queued again right away
+		// (it is sent after the other buffer, so the application has one
+		// buffer period to refill it) and is reported as the one to fill
+		size_t done = ((uint8*)data - stream->fKernelBuffers)
+			/ stream->fSubBufferBytes;
+		if (done >= kSamplesBufferCount)
+			done = 0;
+
+		stream->fCurrentBuffer = done;
+		stream->fRealTime = system_time();
 		if (atomic_add(&stream->fProcessedBuffers, 1)
 				> (int32)kSamplesBufferCount) {
 			TRACE(ERR, "Processed buffers overflow:%d\n",
 				stream->fProcessedBuffers);
 		}
-		stream->fRealTime = system_time();
 
+		status = stream->_QueueNextTransfer(done, false);
 		release_sem_etc(stream->fDevice->fBuffersReadySem, 1,
 			B_DO_NOT_RESCHEDULE);
-
-		stream->fCurrentBuffer
-			= (stream->fCurrentBuffer + 1) % kSamplesBufferCount;
-		status = stream->_QueueNextTransfer(stream->fCurrentBuffer, false);
 	}
 
 	if (status != B_OK)

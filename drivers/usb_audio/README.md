@@ -212,3 +212,12 @@ alternate again (`_ActivateAlternate()`: new endpoint handle, sampling rate)
 and `ReleaseBuffers()` returns the interface to the zero-bandwidth alternate
 (`_SetIdle()`). The port (USB 3.0 / 3.1) turned out to be irrelevant.
 Not compiled or tested on Haiku.
+
+## Playback buffer queue (clicks)
+
+The old callback advanced `fCurrentBuffer` and queued the next index although
+both buffers were already queued by `Start()`, so the transfer order was
+0,1,1,0,1,0 (a buffer was played twice, the played frame counter ran ahead).
+Now the buffer that has just been played is queued again and reported as
+`playback_buffer_cycle`, so the order is strictly 0,1,0,1 and the application
+has one buffer period (~42 ms) to refill it. Not compiled/tested on Haiku.
