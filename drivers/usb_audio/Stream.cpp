@@ -722,15 +722,16 @@ Stream::_TransferCallback(void* cookie, status_t status, void* data,
 				(long)stream->fSubBufferBytes);
 		}
 
-		// the buffer that has just been played: it is queued again right away
-		// (it is sent after the other buffer, so the application has one
-		// buffer period to refill it) and is reported as the one to fill
+		// the buffer that has just been played is queued again right away (it
+		// is sent after the other buffer, so the application has one buffer
+		// period to refill it). As in the hda driver, playback_buffer_cycle
+		// is the buffer that is playing now: the add-on fills the previous one
 		size_t done = ((uint8*)data - stream->fKernelBuffers)
 			/ stream->fSubBufferBytes;
 		if (done >= kSamplesBufferCount)
 			done = 0;
 
-		stream->fCurrentBuffer = done;
+		stream->fCurrentBuffer = (done + 1) % kSamplesBufferCount;
 		stream->fRealTime = system_time();
 		if (atomic_add(&stream->fProcessedBuffers, 1)
 				> (int32)kSamplesBufferCount) {

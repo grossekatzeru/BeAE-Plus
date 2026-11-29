@@ -218,6 +218,7 @@ Not compiled or tested on Haiku.
 The old callback advanced `fCurrentBuffer` and queued the next index although
 both buffers were already queued by `Start()`, so the transfer order was
 0,1,1,0,1,0 (a buffer was played twice, the played frame counter ran ahead).
-Now the buffer that has just been played is queued again and reported as
-`playback_buffer_cycle`, so the order is strictly 0,1,0,1 and the application
+Now the buffer that has just been played is queued again and the NEXT one
+is reported as `playback_buffer_cycle` (the multi_audio add-on and hda use the
+convention "cycle = playing now, fill cycle-1"), so the order is strictly 0,1,0,1 and the application
 has one buffer period (~42 ms) to refill it. Not compiled/tested on Haiku.

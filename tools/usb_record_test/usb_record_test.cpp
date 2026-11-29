@@ -192,7 +192,10 @@ main(int argc, char** argv)
 			&& bi.playback_buffer_cycle >= 0
 			&& bi.playback_buffer_cycle < bl.return_playback_buffers) {
 			for (int c = 0; c < bl.return_playback_channels; c++) {
-				buffer_desc& d = playPtr[bi.playback_buffer_cycle][c];
+				// like the media add-on: fill the buffer before the reported one
+				int fillBuf = (bi.playback_buffer_cycle - 1
+					+ bl.return_playback_buffers) % bl.return_playback_buffers;
+				buffer_desc& d = playPtr[fillBuf][c];
 				double p = phase;
 				// which channel sounds: 0 left only, 1 right only, 2 both
 				int mode = (int)(((system_time() - start) / 2000000) % 3);
