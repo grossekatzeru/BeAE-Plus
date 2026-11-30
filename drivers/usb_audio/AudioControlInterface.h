@@ -333,11 +333,24 @@ protected:
 								const char* inputName, const char* name,
 								Vector<multi_mix_control>& Controls);
 			bool			_InitGainLimits(multi_mix_control& Control);
+			void			_RememberGainRange(uint32 id, float minGain,
+								float maxGain, float granularity);
+			float			_ClampGain(uint32 id, float gain);
 
 			size_t			fInterface;
 			status_t		fStatus;
 			// part of AudioControl Header description
 			uint16			fADCSpecification;
+
+			// gain ranges reported by the device, to keep the values inside them
+			struct GainRange {
+				uint32	id;
+				float	minGain;
+				float	maxGain;
+				float	granularity;
+			};
+			GainRange		fGainRanges[32];
+			size_t			fGainRangeCount;
 			Vector<uint8>	fStreams;
 			uint8			fFunctionCategory;
 			uint8			fControlsBitmap;

@@ -909,6 +909,7 @@ AudioControlInterface::AudioControlInterface(Device* device)
 	fInterface(0),
 	fStatus(B_NO_INIT),
 	fADCSpecification(0),
+	fGainRangeCount(0),
 	fFunctionCategory(0),
 	fControlsBitmap(0),
 	fDevice(device)
@@ -1309,7 +1310,57 @@ AudioControlInterface::_InitGainLimits(multi_mix_control& Control)
 	TRACE(ERR, "Control %s: %f dB, from %f to %f dB, step %f dB.\n",
 		Control.name, current, Control.gain.min_gain, Control.gain.max_gain,
 		Control.gain.granularity);
+	if (canControl) {
+		_RememberGainRange(Control.id, Control.gain.min_gain,
+			Control.gain.max_gain, Control.gain.granularity);
+	}
 	return canControl;
+}
+
+
+void
+AudioControlInterface::_RememberGainRange(uint32 id, float minGain,
+	float maxGain, float granularity)
+{
+	for (size_t i = 0; i < fGainRangeCount; i++) {
+		if (fGainRanges[i].id == id) {
+			fGainRanges[i].minGain = minGain;
+			fGainRanges[i].maxGain = maxGain;
+			fGainRanges[i].granularity = granularity;
+			return;
+		}
+	}
+	if (fGainRangeCount >= B_COUNT_OF(fGainRanges))
+		return;
+	GainRange& range = fGainRanges[fGainRangeCount++];
+	range.id = id;
+	range.minGain = minGain;
+	range.maxGain = maxGain;
+	range.granularity = granularity;
+}
+
+
+// The device may report a current value above its own maximum (the Logitech
+// 960 reports +0.058 dB with a maximum of -0.003 dB) and is silent when such
+// a value is sent back. Keep the values inside the range and one step below
+// the maximum.
+float
+AudioControlInterface::_ClampGain(uint32 id, float gain)
+{
+	for (size_t i = 0; i < fGainRangeCount; i++) {
+		if (fGainRanges[i].id != id)
+			continue;
+		const GainRange& range = fGainRanges[i];
+		float top = range.maxGain;
+		if (range.granularity > 0 && top - range.granularity >= range.minGain)
+			top -= range.granularity;
+		if (gain > top)
+			gain = top;
+		if (gain < range.minGain)
+			gain = range.minGain;
+		break;
+	}
+	return gain;
 }
 
 
@@ -1975,7 +2026,8 @@ AudioControlInterface::GetMix(multi_mix_value_info* Info)
 			case USB_AUDIO_AC_FEATURE_UNIT:
 				switch(CS_FROM_CTLID(Info->values[i].id)) {
 					case USB_AUDIO_VOLUME_CONTROL:
-						Info->values[i].gain = static_cast<float>(data) / 256.;
+						Info->values[i].gain = _ClampGain(Info->values[i].id,
+							static_cast<float>(data) / 256.);
 						TRACE(MIX, "Gain control %d; channel: %d; is %f dB.\n",
 							ID_FROM_CTLID(Info->values[i].id),
 							CN_FROM_CTLID(Info->values[i].id),
@@ -2038,6 +2090,8 @@ AudioControlInterface::SetMix(multi_mix_value_info* Info)
 			case USB_AUDIO_AC_FEATURE_UNIT:
 				switch(CS_FROM_CTLID(Info->values[i].id)) {
 					case USB_AUDIO_VOLUME_CONTROL:
+						Info->values[i].gain = _ClampGain(Info->values[i].id,
+							Info->values[i].gain);
 						data = static_cast<int16>(Info->values[i].gain * 256.);
 						length = 2;
 						TRACE(MIX, "Gain control %d; channel: %d; "

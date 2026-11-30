@@ -222,3 +222,12 @@ Now the buffer that has just been played is queued again and the NEXT one
 is reported as `playback_buffer_cycle` (the multi_audio add-on and hda use the
 convention "cycle = playing now, fill cycle-1"), so the order is strictly 0,1,0,1 and the application
 has one buffer period (~42 ms) to refill it. Not compiled/tested on Haiku.
+
+## Volume above the device maximum (silence at the top of the slider)
+
+The Logitech 960 reports a current volume of +0.058 dB while its own maximum
+is -0.003 dB. The mixer sent that value back and the headset stayed silent
+until the slider was moved down (-0.967 dB was audible). Now the ranges read
+by `_InitGainLimits` are remembered per control and `GetMix`/`SetMix` keep
+volume values inside them, one step below the maximum. Not compiled/tested on
+Haiku.
