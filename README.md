@@ -1,11 +1,11 @@
 # BeAE-Plus 3.2 alpha
 
-A multitrack audio editor for Haiku. Fork of BeAE by Frans van Nispen.
+A multitrack audio editor for Haiku. Fork of [BeAE](https://github.com/HaikuArchives/BeAE) (HaikuArchives/BeAE) by Frans van Nispen.
 
 ![BeAE-Plus 3.2 alpha](screenshot.png)
 
 Authors: Stas Korobov (grossekatze1@gmail.com), developed together with Claude (Anthropic).
-Original BeAE: Frans van Nispen. The full version history is in `BeAE/Help/history.html`.
+Original BeAE: Frans van Nispen (Xentronix), [HaikuArchives/BeAE](https://github.com/HaikuArchives/BeAE). The full version history is in `BeAE/Help/history.html`.
 
 ## Features
 

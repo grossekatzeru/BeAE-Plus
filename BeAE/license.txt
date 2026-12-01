@@ -1,6 +1,9 @@
 	Copyright (c) 2003, Xentronix
 	Author: Frans van Nispen (frans@xentronix.com)
 	All rights reserved.
+
+	BeAE-Plus changes: Copyright (c) 2026, Stas Korobov (grossekatze1@gmail.com),
+	developed together with Claude (Anthropic). Same license terms.
 	
 	Redistribution and use in source and binary forms, with or without modification,
 	are permitted provided that the following conditions are met:
