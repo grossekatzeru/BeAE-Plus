@@ -1,0 +1,73 @@
+--- a/hda_multi_audio.cpp	2026-12-03 05:14:01.133289676 +0000
++++ b/hda_multi_audio.cpp	2026-12-03 05:14:34.426700042 +0000
+@@ -483,6 +483,62 @@
+ }
+ 
+ 
++/*!	Loopback: the output mixers of many codecs (e.g. Realtek) also take the
++	input mixer (line in / mic / CD ...) as one of their inputs, so the analog
++	input can be heard on the output without any software. The driver mutes
++	these inputs at init; create a mute control ("Loopback mute", checked =
++	muted) for each of them, so that an application can switch them on.
++	The controls start muted, as the hardware was left by the init code.
++*/
++static void
++hda_create_loopback_controls(hda_multi* multi, uint32* index, uint32 parent,
++	hda_widget& widget)
++{
++	hda_audio_group* audioGroup = multi->group;
++
++	if (widget.type != WT_AUDIO_MIXER || widget.num_inputs < 2)
++		return;
++	if ((widget.capabilities.input_amplifier & AMP_CAP_MUTE) == 0)
++		return;
++
++	for (uint32 j = 0; j < widget.num_inputs; j++) {
++		if ((int32)j == widget.active_input)
++			continue;
++
++		hda_widget* input = hda_audio_group_get_widget(audioGroup,
++			widget.inputs[j]);
++		if (input == NULL || input->type != WT_AUDIO_MIXER)
++			continue;
++
++		if (*index >= MULTI_MAX_CONTROLS) {
++			ERROR("no room for loopback control of nid %" B_PRIu32 "\n",
++				widget.node_id);
++			return;
++		}
++
++		uint32 i = *index;
++		hda_multi_mixer_control control;
++		control.nid = widget.node_id;
++		control.input = true;
++		control.mute = AMP_MUTE;
++		control.gain = 0;
++		control.capabilities = widget.capabilities.input_amplifier;
++		control.index = j;
++		control.mix_control.id = MULTI_CONTROL_FIRSTID + i;
++		control.mix_control.master = MULTI_CONTROL_MASTERID;
++		control.mix_control.parent = parent;
++		control.mix_control.flags = B_MULTI_MIX_ENABLE;
++		control.mix_control.string = S_null;
++		control.type = B_MIX_MUTE;
++		strcpy(control.mix_control.name, "Loopback mute");
++		multi->controls[i] = control;
++		*index = i + 1;
++		TRACE("control nid %" B_PRIu32 " loopback mute (input %" B_PRIu32
++			" = nid %" B_PRIu32 ")\n", widget.node_id, j, input->node_id);
++	}
++}
++
++
+ static void
+ hda_create_control_for_complex(hda_multi* multi, uint32* index, uint32 parent,
+ 	hda_widget& widget, bool& gain, bool& mute)
+@@ -503,6 +559,7 @@
+ 		return;
+ 
+ 	TRACE("  create widget nid %" B_PRIu32 "\n", widget.node_id);
++	hda_create_loopback_controls(multi, index, parent, widget);
+ 	hda_create_channel_control(multi, index, parent, 0,
+ 		widget, false, widget.capabilities.output_amplifier, 0, gain, mute);
+ 
