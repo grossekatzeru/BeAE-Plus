@@ -18,6 +18,9 @@
 #include <String.h>
 #include <vector>
 
+// Настоящий ли это вход карты (Mic in, Line in ...), а не выходной пин из списка драйвера.
+bool AudioRecorderIsCardInputName(const char *name);
+
 class AudioRecorder {
 public:
 	AudioRecorder();

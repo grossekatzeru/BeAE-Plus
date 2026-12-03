@@ -2,6 +2,7 @@
  * HwMonitor - см. HwMonitor.h. Не компилировалось и не проверялось на Haiku.
  */
 #include "HwMonitor.h"
+#include "AudioRecorder.h"
 
 #include <MediaRoster.h>
 #include <MediaNode.h>
@@ -66,6 +67,18 @@ BDiscreteParameter *AsInputMute(BParameter *p, const char *inputName)
 	return dynamic_cast<BDiscreteParameter*>(p);
 }
 
+// Заглушка («Выключить звук») любого входа карты (группа Mic in, Line in ...).
+BDiscreteParameter *AsAnyInputMute(BParameter *p)
+{
+	if (p == NULL || p->Type() != BParameter::B_DISCRETE_PARAMETER)
+		return NULL;
+	if (p->Kind() != NULL && strcmp(p->Kind(), B_INPUT_MUX) == 0)
+		return NULL;
+	if (p->Group() == NULL || p->Group()->Name() == NULL || !AudioRecorderIsCardInputName(p->Group()->Name()))
+		return NULL;
+	return dynamic_cast<BDiscreteParameter*>(p);
+}
+
 // Группа параметра (имя выхода) равна name.
 bool GroupIs(BParameter *p, const char *name)
 {
@@ -112,17 +125,16 @@ status_t HwMonitor::Set(bool on, const char *inputName, const char *outputName)
 			BParameter *p = web->ParameterAt(k);
 			BDiscreteParameter *d = AsLoopback(p);
 			bool loop = (d != NULL);
-			if (d == NULL) {
-				if (!on)
-					continue;				// вход карты при выключении не трогаем: он нужен записи
-				d = AsInputMute(p, inputName);
-			}
+			if (d == NULL)
+				d = on ? AsInputMute(p, inputName) : AsAnyInputMute(p);
 			if (d == NULL)
 				continue;
 			// петля: включено - слышен только выбранный выход (или все), выключено - заглушена везде;
-			// вход карты при включении разглушается
+			// вход карты при включении разглушается, при выключении все входы карты глушатся
 			int32 want = 0;
-			if (loop) {
+			if (!loop) {
+				want = on ? 0 : 1;
+			} else {
 				if (!on)
 					want = 1;
 				else if (outputName != NULL && outputName[0] != 0 && !GroupIs(d, outputName))

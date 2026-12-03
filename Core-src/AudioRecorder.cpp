@@ -352,7 +352,7 @@ static status_t FindSourceNode(BMediaRoster *roster, const char *name, media_nod
 }
 
 // Настоящий ли это вход карты: у драйвера в списке «Input» лежат и выходные пины (Line out, Speaker, Rear ...).
-static bool IsCardInputName(const char *name)
+bool AudioRecorderIsCardInputName(const char *name)
 {
 	BString n(name);
 	n.ToLower();
@@ -395,7 +395,7 @@ void AudioRecorder::ListCardInputs(std::vector<BString> &names, BString *current
 			BDiscreteParameter *d = muxes[m];
 			if (m == 0) {
 				for (int32 k = 0; k < d->CountItems(); k++) {
-					if (!IsCardInputName(d->ItemNameAt(k)))
+					if (!AudioRecorderIsCardInputName(d->ItemNameAt(k)))
 						continue;
 					BString n(d->ItemNameAt(k));
 					bool dup = false;
@@ -411,7 +411,7 @@ void AudioRecorder::ListCardInputs(std::vector<BString> &names, BString *current
 				bigtime_t when = 0;
 				if (d->GetValue(&value, &size, &when) == B_OK) {
 					for (int32 k = 0; k < d->CountItems(); k++) {
-						if (d->ItemValueAt(k) == value && IsCardInputName(d->ItemNameAt(k))) {
+						if (d->ItemValueAt(k) == value && AudioRecorderIsCardInputName(d->ItemNameAt(k))) {
 							*current = d->ItemNameAt(k);
 							break;
 						}
