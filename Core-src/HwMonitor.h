@@ -13,6 +13,8 @@
 #define HW_MONITOR_H
 
 #include <SupportDefs.h>
+#include <String.h>
+#include <vector>
 
 class HwMonitor {
 public:
@@ -22,7 +24,11 @@ public:
 	// прежние значения всех найденных параметров; выключение возвращает их.
 	// inputName - имя выбранного входа карты ("Mic in", "Line in" ...): при включении у него снимается
 	// «Выключить звук» (драйвер глушит входы при старте), при выключении возвращается прежнее. Можно NULL.
-	static status_t	Set(bool on, const char *inputName = NULL);
+// outputName - выход, который слышит петлю (имя группы: "Front", "Line out" ...); пусто - все выходы.
+	// Остальные «Loopback mute» при включении заглушаются.
+	static status_t	Set(bool on, const char *inputName = NULL, const char *outputName = NULL);
+	// Имена выходов, у которых есть управление петлёй (без повторов).
+	static void		Outputs(std::vector<BString> &names);
 	static bool		IsOn();
 	// Вернуть всё как было (вызывать при выходе); если мониторинг не включали - ничего не делает.
 	static void		Restore();

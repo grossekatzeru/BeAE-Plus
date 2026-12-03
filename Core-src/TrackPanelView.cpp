@@ -21,7 +21,7 @@
 #include "OffsetWindow.h"
 #include "FxWindow.h"
 #include "AudioRecorder.h"
-#include "HwMonitor.h"
+#include "TrackInputWindow.h"
 
 #define HEADER_H	INDEXVIEW_HEIGHT		// верхняя полоска - на уровне обзорной панели
 // полоса дорожки: верхние POINTER_BAR_HEIGHT пикселей - как у полоски над волной
@@ -301,28 +301,13 @@ void TrackPanelView::Draw(BRect update)
 		SetHighColor(tint_color(base, B_DARKEN_2_TINT));
 		StrokeLine(BPoint(s.left, s.bottom), BPoint(s.right, s.bottom));
 
-		// поле-список: источник записи этой дорожки (белое, чёрная рамка, стрелка справа)
+		// кнопка источника записи этой дорожки: подпись текущего входа; по нажатию открывается окно «Вход дорожки»
 		BRect nb = SourceRect(i);
-		SetHighColor(255, 255, 255);
-		FillRect(nb);
-		SetHighColor(0, 0, 0);
-		StrokeRect(nb);
 		{
-			SetLowColor(255, 255, 255);
-			BString shown;
-			if (t->source[0] == 0)
-				shown = Language.get("TRK_SRC_SYSTEM");
-			else if (strcmp(t->source, MIX_SOURCE_EXTERNAL) == 0)
-				shown = Language.get("TRK_SRC_SYSTEM");		// устаревшее значение из старых проектов
-			else if (strcmp(t->source, MIX_SOURCE_SYSTEM2) == 0)
-				{ shown = "2: "; shown << (Prefs.rec_input_pin2.Length() > 0 ? Prefs.rec_input_pin2.String() : "?"); }
-			else
-				shown = t->source;
-			TruncateString(&shown, B_TRUNCATE_END, nb.Width() - 20);
-			DrawString(shown.String(), BPoint(nb.left + 4, nb.bottom - 4));
-			// стрелка вниз: «здесь выпадающий список»
-			const float ax = nb.right - 9, ay = nb.top + nb.Height() / 2;
-			FillTriangle(BPoint(ax - 3, ay - 2), BPoint(ax + 3, ay - 2), BPoint(ax, ay + 2));
+			BString shown = TrackInputWindow::SourceLabel(i);
+			SetLowColor(tint_color(base, B_DARKEN_1_TINT));
+			TruncateString(&shown, B_TRUNCATE_END, nb.Width() - 8);
+			DrawButton(nb, shown.String(), false, make_color(255, 255, 255));
 		}
 		SetLowColor(i == active ? sel : tint_color(base, B_LIGHTEN_1_TINT));
 
@@ -574,108 +559,6 @@ void TrackPanelView::SetFromMouse(int what, int index, BPoint p)
 	Invalidate();
 }
 
-// Выпадающий список источника записи дорожки: системный вход, найденные узлы Media Kit, внешнее подключение (Cortex).
-void TrackPanelView::ShowSourceMenu(int index)
-{
-	MixTrack *t = Mix.Track(index);
-	if (t == NULL || Recorder.IsRecording())
-		return;
-
-	std::vector<BString> names;
-	AudioRecorder::ListSources(names);
-
-	BPopUpMenu *menu = new BPopUpMenu("source", false, false);
-	std::vector<BString> values;						// значение источника для каждого пункта (по номеру пункта)
-
-	auto add = [&](const char *label, const char *value, bool marked){
-		if (label == NULL){
-			menu->AddSeparatorItem();
-			values.push_back(BString(""));
-			return;
-		}
-		BMenuItem *item = new BMenuItem(label, NULL);
-		item->SetMarked(marked);
-		menu->AddItem(item);
-		values.push_back(BString(value));
-	};
-
-	const bool legacy = strcmp(t->source, MIX_SOURCE_EXTERNAL) == 0;		// "@external" из старых проектов = системный вход
-	add(Language.get("TRK_SRC_SYSTEM"), "", t->source[0] == 0 || legacy);
-	// вход самой карты (Mic in, Line in ...): значения вида "@pin:Имя" - не источник дорожки, а переключатель карты
-	{
-		std::vector<BString> pins;
-		BString cur;
-		AudioRecorder::ListCardInputs(pins, &cur);
-		if (Prefs.rec_input_pin.Length() > 0)
-			cur = Prefs.rec_input_pin;
-		for (size_t k = 0; k < pins.size(); k++) {
-			BString label("    ");
-			label << pins[k];
-			BString value("@pin:");
-			value << pins[k];
-			add(label.String(), value.String(), t->source[0] == 0 && pins[k] == cur);
-		}
-		// эксперимент: второй входной АЦП карты на этой дорожке (нужен второй свободный выход узла)
-		if (!pins.empty())
-			add(NULL, NULL, false);
-		for (size_t k = 0; k < pins.size(); k++) {
-			BString label("2: ");
-			label << pins[k];
-			BString value("@pin2:");
-			value << pins[k];
-			add(label.String(), value.String(), strcmp(t->source, MIX_SOURCE_SYSTEM2) == 0 && pins[k] == Prefs.rec_input_pin2);
-		}
-	}
-	// аппаратный мониторинг: петля входа на выход в самой карте (если драйвер её даёт); не источник дорожки
-	if (HwMonitor::Available()){
-		add(NULL, NULL, false);
-		add(Language.get("TRK_MONITOR"), "@monitor", HwMonitor::IsOn());
-	}
-	if (!names.empty() || (t->source[0] && !legacy))
-		add(NULL, NULL, false);
-	bool found = false;
-	for (size_t k = 0; k < names.size(); k++){
-		const bool cur = (strcmp(t->source, names[k].String()) == 0);
-		if (cur) found = true;
-		add(names[k].String(), names[k].String(), cur);
-	}
-	if (t->source[0] && !legacy && !found)			// выбранного узла сейчас нет (приложение закрыто): показать, чтобы выбор был виден
-		add(t->source, t->source, true);
-
-	BRect field = SourceRect(index);
-	BMenuItem *chosen = menu->Go(ConvertToScreen(BPoint(field.left, field.bottom + 1)), false, true, ConvertToScreen(field), false);
-	if (chosen != NULL){
-		const int32 at = menu->IndexOf(chosen);
-		if (at >= 0 && at < (int32)values.size() && values[at] == "@monitor"){
-			BString pin = Prefs.rec_input_pin;			// выбранный вход карты; пусто - тот, что стоит в системе
-			if (pin.Length() == 0){
-				std::vector<BString> pins;
-				AudioRecorder::ListCardInputs(pins, &pin);
-			}
-			if (HwMonitor::Set(!HwMonitor::IsOn(), pin.String()) != B_OK)
-				fprintf(stderr, "BeAE: hardware monitoring: no Loopback control found\n");
-		} else if (at >= 0 && at < (int32)values.size() && values[at].FindFirst("@pin2:") == 0){
-			BString pin;
-			values[at].CopyInto(pin, 6, values[at].Length() - 6);
-			Prefs.rec_input_pin2 = pin;
-			Mix.SetSource(index, MIX_SOURCE_SYSTEM2);
-			AudioRecorder::SetCardInput(pin.String(), 1);
-			Pool.changed = true;
-		} else if (at >= 0 && at < (int32)values.size() && values[at].FindFirst("@pin:") == 0){
-			BString pin;
-			values[at].CopyInto(pin, 5, values[at].Length() - 5);
-			Prefs.rec_input_pin = pin;
-			Mix.SetSource(index, "");							// вход карты - это системный вход
-			AudioRecorder::SetCardInput(pin.String());
-			Pool.changed = true;
-		} else if (at >= 0 && at < (int32)values.size()){
-			Mix.SetSource(index, values[at].String());
-			Pool.changed = true;
-		}
-	}
-	delete menu;
-}
-
 void TrackPanelView::MouseDown(BPoint p)
 {
 	int index;
@@ -773,7 +656,7 @@ void TrackPanelView::MouseDown(BPoint p)
 		break;
 	case HIT_SOURCE:
 		if (index != Mix.Active()) Tracks_Activate(index);
-		ShowSourceMenu(index);
+		TrackInputWindow::Open(index, Window());			// окно «Вход дорожки»
 		Invalidate();
 		break;
 	case HIT_NAME:

@@ -86,6 +86,7 @@ struct MixTrack {
 	bool	autoOpen;			// полоса автоматизации развёрнута (иначе тонкая)
 	bool	showVol, showPan;	// показывать в полосе автоматизации кривые громкости/панорамы (на звук не влияет)
 	char	name[64];
+	float	recGain;		// усиление входа при записи (1.0 = 100 %, 0..1.5); в проект не сохраняется
 	char	source[96];		// источник записи: пусто - системный вход; иначе имя узла Media Kit
 	std::vector<MixClip>	clips;
 	Envelope	volEnv;			// автоматизация громкости (дБ, множитель поверх gain); пусто - выключена
@@ -93,7 +94,7 @@ struct MixTrack {
 	MixTrack() { Reset(); }
 	void	Reset()
 	{
-		used = false; channels = 2; rate = 44100.0f; gain = 1.0f; pan = 0;
+		used = false; channels = 2; rate = 44100.0f; gain = 1.0f; recGain = 1.0f; pan = 0;
 		mute = solo = armed = grid = xfade = sticky = autoOpen = showVol = showPan = false; name[0] = 0; source[0] = 0; clips.clear(); volEnv.Clear(); panEnv.Clear();
 	}
 };

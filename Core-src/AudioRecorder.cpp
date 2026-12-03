@@ -45,6 +45,7 @@ AudioRecorder::AudioRecorder()
 	fTrimSum(1),
 	fTrimOff(false),
 	fOutOfMemory(false),
+	fGain(1.0f),
 	fPeakL(0.0f),
 	fPeakR(0.0f),
 	fFirstStamp(0),
@@ -836,6 +837,16 @@ void AudioRecorder::OnBuffer(void *data, size_t size, const media_format &format
 		float pl, pr;
 		RecConv::ConvertFrames(src + done * frameBytes, n, raw.format, srcCh, fSwap,
 							   fOutChannels, fChunks.back() + fChunkUsed, &pl, &pr);
+		{	// усиление входа
+			const float g = fGain;
+			if (g != 1.0f) {
+				float *c = fChunks.back() + fChunkUsed;
+				for (size_t k = 0; k < n * (size_t)fOutChannels; k++)
+					c[k] *= g;
+				pl *= g;
+				pr *= g;
+			}
+		}
 		if (pl > peakL) peakL = pl;
 		if (pr > peakR) peakR = pr;
 		{	// огибающая для показа записи в реальном времени

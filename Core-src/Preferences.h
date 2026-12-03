@@ -81,6 +81,7 @@ class Preferences{
 
 	int32	buffer_size;			// media buffer-size
 	BString	rec_input_pin2;			// то же для второго входного АЦП (вторая дорожка записи)
+	BString	monitor_output;			// выход для аппаратного мониторинга (имя группы, например "Front"); пусто - все
 	BString	rec_input_pin;			// вход звуковой карты для записи (Mic in, Line in ...), пусто - как стоит в системе
 	int32	rec_latency_ms;			// УСТАРЕЛО: общая задержка; переносится на системную карту при первом запуске (CardLat::Pending)
 	CardLat::Table	card_latency;	// компенсация задержки записи по звуковым картам, мс

@@ -956,6 +956,7 @@ void MainWindow::StartRecording()
 	{
 		const MixTrack *rt = Mix.Track(primary);
 		Recorder.SetSource(rt ? rt->source : "");		// источник выбран в панели дорожки
+		Recorder.SetGain(rt ? rt->recGain : 1.0f);
 	}
 	sRecCall = system_time();
 	status_t err = Recorder.Start(&error);
@@ -966,6 +967,7 @@ void MainWindow::StartRecording()
 			AudioRecorder *extra = new AudioRecorder();
 			const MixTrack *rt = Mix.Track(rec_tracks[i]);
 			extra->SetSource(rt ? rt->source : "");
+			extra->SetGain(rt ? rt->recGain : 1.0f);
 			err = extra->Start(&error);
 			if (err != B_OK){
 				BString text(Language.get(error.String()));

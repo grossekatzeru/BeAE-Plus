@@ -66,7 +66,6 @@ private:
 	void	DrawButton(BRect r, const char *label, bool on, rgb_color onColor, const rgb_color *offColor = NULL);
 	void	DrawSlider(BRect r, float pos, bool centered);
 	void	SetFromMouse(int what, int index, BPoint p);
-	void	ShowSourceMenu(int index);
 
 	static float	VolToPos(float gain);
 	static float	PosToVol(float pos);

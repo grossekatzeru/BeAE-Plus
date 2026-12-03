@@ -73,6 +73,12 @@ BDiscreteParameter *AsInputMute(BParameter *p, const char *inputName)
 	return dynamic_cast<BDiscreteParameter*>(p);
 }
 
+// Группа параметра (имя выхода) равна name.
+bool GroupIs(BParameter *p, const char *name)
+{
+	return p->Group() != NULL && p->Group()->Name() != NULL && strcmp(p->Group()->Name(), name) == 0;
+}
+
 }	// namespace
 
 bool HwMonitor::Available()
@@ -96,7 +102,7 @@ bool HwMonitor::Available()
 	return found;
 }
 
-status_t HwMonitor::Set(bool on, const char *inputName)
+status_t HwMonitor::Set(bool on, const char *inputName, const char *outputName)
 {
 	BMediaRoster *roster = BMediaRoster::Roster();
 	if (roster == NULL)
@@ -121,7 +127,10 @@ status_t HwMonitor::Set(bool on, const char *inputName)
 			if (d == NULL)
 				continue;
 			int32 value = 0;
-			if (firstOn) {
+			bool known = false;			// это значение уже запомнено при прежнем включении
+			for (size_t q = 0; q < sSaved.size(); q++)
+				if (sSaved[q].node == nodes[i].node && sSaved[q].param == d->ID()) { known = true; break; }
+			if (on && !known) {
 				size_t size = sizeof(value);
 				bigtime_t when = 0;
 				if (d->GetValue(&value, &size, &when) == B_OK) {
@@ -130,6 +139,8 @@ status_t HwMonitor::Set(bool on, const char *inputName)
 				}
 			}
 			int32 want = 0;				// on: 0 = не заглушено
+			if (on && loop && outputName != NULL && outputName[0] != 0 && !GroupIs(d, outputName))
+				want = 1;				// выбран другой выход: этот глушим
 			if (!on) {
 				bool have = false;
 				for (size_t s = 0; s < sSaved.size(); s++)
@@ -161,6 +172,35 @@ status_t HwMonitor::Set(bool on, const char *inputName)
 			sSaved.clear();
 	}
 	return result;
+}
+
+void HwMonitor::Outputs(std::vector<BString> &names)
+{
+	names.clear();
+	BMediaRoster *roster = BMediaRoster::Roster();
+	if (roster == NULL)
+		return;
+	media_node nodes[2];
+	const int count = CollectNodes(roster, nodes);
+	for (int i = 0; i < count; i++) {
+		BParameterWeb *web = NULL;
+		if (roster->GetParameterWebFor(nodes[i], &web) == B_OK && web != NULL) {
+			for (int32 k = 0; k < web->CountParameters(); k++) {
+				BDiscreteParameter *d = AsLoopback(web->ParameterAt(k));
+				if (d == NULL)
+					continue;
+				BString n(d->Group() != NULL && d->Group()->Name() != NULL ? d->Group()->Name() : d->Name());
+				bool dup = false;
+				for (size_t j = 0; j < names.size(); j++)
+					if (names[j] == n) { dup = true; break; }
+				if (!dup)
+					names.push_back(n);
+			}
+			delete web;
+		}
+	}
+	for (int i = 0; i < count; i++)
+		roster->ReleaseNode(nodes[i]);
 }
 
 bool HwMonitor::IsOn()
