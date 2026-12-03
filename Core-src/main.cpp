@@ -88,13 +88,14 @@ MyApplication::MyApplication():BApplication("application/x-vnd.BeAE-BeAE")
 // Окно уже показано: проверить звуковые карты (для новых предлагается определить задержку записи)
 void MyApplication::ReadyToRun()
 {
+	HwMonitor::Set(false);		// при запуске петля карты везде заглушена (мониторинг включается в окне «Вход дорожки»)
 	if (mainWindow != NULL)
 		mainWindow->PostMessage(CHECK_CARDS);
 }
 
 MyApplication::~MyApplication()
 {
-	HwMonitor::Restore();		// вернуть петлю карты, как была до включения мониторинга
+	HwMonitor::Restore();		// при выходе петля карты заглушена везде
 	Pool.ShutdownPlayer();		// Pool - глобальный объект и умирает позже приложения: без этого вход «BeAE» оставался в системном микшере
 	if (fOpenPanel)
 		delete fOpenPanel;

@@ -14,14 +14,7 @@
 
 namespace {
 
-struct Saved {
-	int32	node;		// media_node::node
-	int32	param;		// ID параметра
-	int32	value;		// прежнее значение
-	bool	loopback;	// true - «Loopback mute», false - «Выключить звук» у входа карты
-};
 
-std::vector<Saved>	sSaved;
 bool				sOn = false;
 
 bool IsLoopbackName(const char *name)
@@ -110,9 +103,6 @@ status_t HwMonitor::Set(bool on, const char *inputName, const char *outputName)
 	media_node nodes[2];
 	const int count = CollectNodes(roster, nodes);
 	status_t result = B_NAME_NOT_FOUND;
-	const bool firstOn = on && !sOn;			// запоминаем прежнее состояние только при первом включении
-	if (firstOn)
-		sSaved.clear();
 
 	for (int i = 0; i < count; i++) {
 		BParameterWeb *web = NULL;
@@ -122,38 +112,21 @@ status_t HwMonitor::Set(bool on, const char *inputName, const char *outputName)
 			BParameter *p = web->ParameterAt(k);
 			BDiscreteParameter *d = AsLoopback(p);
 			bool loop = (d != NULL);
-			if (d == NULL)
+			if (d == NULL) {
+				if (!on)
+					continue;				// вход карты при выключении не трогаем: он нужен записи
 				d = AsInputMute(p, inputName);
+			}
 			if (d == NULL)
 				continue;
-			int32 value = 0;
-			bool known = false;			// это значение уже запомнено при прежнем включении
-			for (size_t q = 0; q < sSaved.size(); q++)
-				if (sSaved[q].node == nodes[i].node && sSaved[q].param == d->ID()) { known = true; break; }
-			if (on && !known) {
-				size_t size = sizeof(value);
-				bigtime_t when = 0;
-				if (d->GetValue(&value, &size, &when) == B_OK) {
-					Saved s = { nodes[i].node, d->ID(), value, loop };
-					sSaved.push_back(s);
-				}
-			}
-			int32 want = 0;				// on: 0 = не заглушено
-			if (on && loop && outputName != NULL && outputName[0] != 0 && !GroupIs(d, outputName))
-				want = 1;				// выбран другой выход: этот глушим
-			if (!on) {
-				bool have = false;
-				for (size_t s = 0; s < sSaved.size(); s++)
-					if (sSaved[s].node == nodes[i].node && sSaved[s].param == d->ID()) {
-						want = sSaved[s].value;
-						have = true;
-						break;
-					}
-				if (!have) {
-					if (!loop)
-						continue;		// вход, которого не трогали, не меняем
-					want = 1;			// петлю без запомненного значения глушим
-				}
+			// петля: включено - слышен только выбранный выход (или все), выключено - заглушена везде;
+			// вход карты при включении разглушается
+			int32 want = 0;
+			if (loop) {
+				if (!on)
+					want = 1;
+				else if (outputName != NULL && outputName[0] != 0 && !GroupIs(d, outputName))
+					want = 1;
 			}
 			status_t err = d->SetValue(&want, sizeof(want), 0);
 			fprintf(stderr, "BeAE: %s '%s' (parameter %d) -> %d: %s\n", loop ? "loopback" : "input mute",
@@ -166,11 +139,8 @@ status_t HwMonitor::Set(bool on, const char *inputName, const char *outputName)
 	for (int i = 0; i < count; i++)
 		roster->ReleaseNode(nodes[i]);
 
-	if (result == B_OK) {
+	if (result == B_OK)
 		sOn = on;
-		if (!on)
-			sSaved.clear();
-	}
 	return result;
 }
 
