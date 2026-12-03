@@ -12,8 +12,16 @@ the user supplied (`hda_multi_audio.cpp`); only a patch dry-run was done.
 
 ## Files
 
-- `hda-loopback.patch` - the change (`patch -p1` in the driver directory).
-- `hda_multi_audio.cpp` - the already patched file (drop-in replacement).
+Важно: этот патч делался поверх **исходного** hda. Если нужны и второй стереовход
+(`../../docs/hda-two-inputs/hda-2adc.patch`), и петля, патчи применяются по порядку, а готовый
+`hda_multi_audio.cpp` здесь содержит **оба**. Файл без патча 2adc убрал бы второй вход
+(у узла стал бы один выход, ошибка «нет свободного выхода» у дорожки «2: ...»).
+
+- `hda-2adc-and-loopback.patch` - оба изменения сразу, к исходному дереву hda
+  (из каталога `src/add-ons/kernel/drivers/audio/`: `patch -p1 < hda-2adc-and-loopback.patch`).
+- `hda-loopback.patch` - только петля, для дерева, где `hda-2adc.patch` уже применён.
+- `hda_multi_audio.cpp` - файл с обоими изменениями (по сравнению с исходным отличаются и
+  остальные файлы: `driver.h`, `hda_codec.cpp`, `hda_controller.cpp` нужно брать из патча 2adc).
 
 ## What changes
 
@@ -29,8 +37,8 @@ loopback control is skipped and a message is logged.
 
 ## Build and install
 
-1. Put `hda_multi_audio.cpp` over the one in your driver sources (or apply the
-   patch), build the driver as before.
+1. Apply the patch(es) as above (or compare your tree with them), build the driver as before:
+   `touch` the changed files, then `jam -q hda`.
 2. Copy the result to `~/config/non-packaged/add-ons/kernel/drivers/dev/audio/hmulti/hda`
    (keep a backup of the working one).
 3. `/bin/media_server` restart: `hey media_server quit` (or reboot).

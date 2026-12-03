@@ -32,22 +32,6 @@ typedef enum {
 } mixer_type;
 
 
-static multi_channel_info sChannels[] = {
-	{  0, B_MULTI_OUTPUT_CHANNEL,	B_CHANNEL_LEFT | B_CHANNEL_STEREO_BUS, 0 },
-	{  1, B_MULTI_OUTPUT_CHANNEL,	B_CHANNEL_RIGHT | B_CHANNEL_STEREO_BUS, 0 },
-	{  2, B_MULTI_INPUT_CHANNEL,	B_CHANNEL_LEFT | B_CHANNEL_STEREO_BUS, 0 },
-	{  3, B_MULTI_INPUT_CHANNEL,	B_CHANNEL_RIGHT | B_CHANNEL_STEREO_BUS, 0 },
-	{  4, B_MULTI_OUTPUT_BUS,		B_CHANNEL_LEFT | B_CHANNEL_STEREO_BUS,
-			B_CHANNEL_MINI_JACK_STEREO },
-	{  5, B_MULTI_OUTPUT_BUS,		B_CHANNEL_RIGHT | B_CHANNEL_STEREO_BUS,
-			B_CHANNEL_MINI_JACK_STEREO },
-	{  6, B_MULTI_INPUT_BUS,		B_CHANNEL_LEFT | B_CHANNEL_STEREO_BUS,
-			B_CHANNEL_MINI_JACK_STEREO },
-	{  7, B_MULTI_INPUT_BUS,		B_CHANNEL_RIGHT | B_CHANNEL_STEREO_BUS,
-			B_CHANNEL_MINI_JACK_STEREO },
-};
-
-
 static int32
 format2size(uint32 format)
 {
@@ -140,7 +124,7 @@ get_description(hda_audio_group* audioGroup, multi_description* data)
 
 	int32 inChannels = 0;
 	if (audioGroup->record_stream != NULL)
-		inChannels = 2;
+		inChannels = 2 * (int32)max_c(1, audioGroup->record_stream->num_io_widgets);
 
 	int32 outChannels = 0;
 	if (audioGroup->playback_stream != NULL)
@@ -155,9 +139,42 @@ get_description(hda_audio_group* audioGroup, multi_description* data)
 	TRACE("%s: request_channel_count: %" B_PRId32 "\n", __func__,
 		data->request_channel_count);
 
-	if (data->request_channel_count >= (int)(sizeof(sChannels)
-			/ sizeof(sChannels[0]))) {
-		memcpy(data->channels, &sChannels, sizeof(sChannels));
+	// channel table: output channels, input channels (one stereo pair per
+	// input converter, the media add-on makes an "input N" output for each
+	// pair), then the buses
+	{
+		multi_channel_info table[4 * 4];
+		int32 count = 0;
+		const uint32 stereo[2] = {
+			B_CHANNEL_LEFT | B_CHANNEL_STEREO_BUS,
+			B_CHANNEL_RIGHT | B_CHANNEL_STEREO_BUS
+		};
+		for (int32 i = 0; i < outChannels && count < 16; i++, count++) {
+			table[count].channel_id = count;
+			table[count].kind = B_MULTI_OUTPUT_CHANNEL;
+			table[count].designations = stereo[i & 1];
+			table[count].connectors = 0;
+		}
+		for (int32 i = 0; i < inChannels && count < 16; i++, count++) {
+			table[count].channel_id = count;
+			table[count].kind = B_MULTI_INPUT_CHANNEL;
+			table[count].designations = stereo[i & 1];
+			table[count].connectors = 0;
+		}
+		for (int32 i = 0; i < 2 && count < 16; i++, count++) {
+			table[count].channel_id = count;
+			table[count].kind = B_MULTI_OUTPUT_BUS;
+			table[count].designations = stereo[i & 1];
+			table[count].connectors = B_CHANNEL_MINI_JACK_STEREO;
+		}
+		for (int32 i = 0; i < 2 && count < 16; i++, count++) {
+			table[count].channel_id = count;
+			table[count].kind = B_MULTI_INPUT_BUS;
+			table[count].designations = stereo[i & 1];
+			table[count].connectors = B_CHANNEL_MINI_JACK_STEREO;
+		}
+		if (data->request_channel_count >= count)
+			memcpy(data->channels, table, count * sizeof(table[0]));
 	}
 
 	if (audioGroup->playback_stream != NULL) {
@@ -204,7 +221,7 @@ get_enabled_channels(hda_audio_group* audioGroup, multi_channel_enable* data)
 
 	int32 inChannels = 0;
 	if (audioGroup->record_stream != NULL)
-		inChannels = 2;
+		inChannels = 2 * (int32)max_c(1, audioGroup->record_stream->num_io_widgets);
 
 	int32 outChannels = 0;
 	if (audioGroup->playback_stream != NULL)

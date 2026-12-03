@@ -1,0 +1,229 @@
+diff -ruN a/hda/driver.h b/hda/driver.h
+--- a/hda/driver.h	2026-12-03 05:14:01.133149900 +0000
++++ b/hda/driver.h	2026-12-03 10:38:48.472248841 +0000
+@@ -32,6 +32,8 @@
+ #define MAX_CODEC_UNSOL_RESPONSES 16
+ #define MAX_INPUTS				32
+ #define MAX_IO_WIDGETS			8
++#define HDA_MAX_RECORD_CONVERTERS	2
++	// input converters (stereo pairs) recorded at once into one stream
+ #define MAX_ASSOCIATIONS		32
+ #define MAX_ASSOCIATION_PINS	16
+ 
+diff -ruN a/hda/hda_codec.cpp b/hda/hda_codec.cpp
+--- a/hda/hda_codec.cpp	2026-12-03 05:14:01.133174434 +0000
++++ b/hda/hda_codec.cpp	2026-12-03 10:38:48.472129304 +0000
+@@ -987,9 +987,10 @@
+ 
+ 	switch (widget->type) {
+ 		case WT_PIN_COMPLEX:
+-			// already used
+-			if ((widget->flags
+-					& (WIDGET_FLAG_INPUT_PATH | WIDGET_FLAG_OUTPUT_PATH)) != 0)
++			// used by the output path; an input pin may be shared by
++			// several input converters (a second ADC can record from the
++			// same pins through its own selector)
++			if ((widget->flags & WIDGET_FLAG_OUTPUT_PATH) != 0)
+ 				return false;
+ 
+ 			if (PIN_CAP_IS_INPUT(widget->d.pin.capabilities)) {
+@@ -1378,6 +1379,10 @@
+ 
+ 	uint32 count = 0;
+ 
++	// the record stream carries one stereo pair per input converter
++	const uint32 maxIo = (stream->type == STREAM_RECORD)
++		? HDA_MAX_RECORD_CONVERTERS : MAX_IO_WIDGETS;
++
+ 	for (uint32 i = 0; i < audioGroup->widget_count && count < MAX_IO_WIDGETS;
+ 			i++) {
+ 		hda_widget& widget = audioGroup->widgets[i];
+@@ -1450,6 +1455,12 @@
+ 			|| widget.d.io.formats == 0)
+ 			continue;
+ 
++		// the loop above must see all widgets (it enables the pins and
++		// unmutes the amplifiers of the path), only the number of
++		// converters in the stream is limited
++		if (count >= maxIo)
++			continue;
++
+ 		if (count == 0) {
+ 			stream->sample_format = widget.d.io.formats;
+ 			stream->sample_rate = widget.d.io.rates;
+diff -ruN a/hda/hda_controller.cpp b/hda/hda_controller.cpp
+--- a/hda/hda_controller.cpp	2026-12-03 05:14:01.133215080 +0000
++++ b/hda/hda_controller.cpp	2026-12-03 10:38:48.472167322 +0000
+@@ -1007,7 +1007,10 @@
+ 
+ 		uint32 response[2];
+ 		hda_send_verbs(codec, verb, response, 2);
+-		//channelNum += 2; // TODO stereo widget ? Every output gets the same stream for now
++		// Every output gets the same stream for now, but every input converter
++		// records into its own stereo pair of the record stream
++		if (stream->type == STREAM_RECORD)
++			channelNum += 2;
+ 		dprintf("%" B_PRIu32 " ", stream->io_widgets[i]);
+ 
+ 		hda_widget* widget = hda_audio_group_get_widget(audioGroup,
+diff -ruN a/hda/hda_multi_audio.cpp b/hda/hda_multi_audio.cpp
+--- a/hda/hda_multi_audio.cpp	2026-12-03 05:14:01.133289676 +0000
++++ b/hda/hda_multi_audio.cpp	2026-12-03 10:38:48.473848533 +0000
+@@ -32,22 +32,6 @@
+ } mixer_type;
+ 
+ 
+-static multi_channel_info sChannels[] = {
+-	{  0, B_MULTI_OUTPUT_CHANNEL,	B_CHANNEL_LEFT | B_CHANNEL_STEREO_BUS, 0 },
+-	{  1, B_MULTI_OUTPUT_CHANNEL,	B_CHANNEL_RIGHT | B_CHANNEL_STEREO_BUS, 0 },
+-	{  2, B_MULTI_INPUT_CHANNEL,	B_CHANNEL_LEFT | B_CHANNEL_STEREO_BUS, 0 },
+-	{  3, B_MULTI_INPUT_CHANNEL,	B_CHANNEL_RIGHT | B_CHANNEL_STEREO_BUS, 0 },
+-	{  4, B_MULTI_OUTPUT_BUS,		B_CHANNEL_LEFT | B_CHANNEL_STEREO_BUS,
+-			B_CHANNEL_MINI_JACK_STEREO },
+-	{  5, B_MULTI_OUTPUT_BUS,		B_CHANNEL_RIGHT | B_CHANNEL_STEREO_BUS,
+-			B_CHANNEL_MINI_JACK_STEREO },
+-	{  6, B_MULTI_INPUT_BUS,		B_CHANNEL_LEFT | B_CHANNEL_STEREO_BUS,
+-			B_CHANNEL_MINI_JACK_STEREO },
+-	{  7, B_MULTI_INPUT_BUS,		B_CHANNEL_RIGHT | B_CHANNEL_STEREO_BUS,
+-			B_CHANNEL_MINI_JACK_STEREO },
+-};
+-
+-
+ static int32
+ format2size(uint32 format)
+ {
+@@ -140,7 +124,7 @@
+ 
+ 	int32 inChannels = 0;
+ 	if (audioGroup->record_stream != NULL)
+-		inChannels = 2;
++		inChannels = 2 * (int32)max_c(1, audioGroup->record_stream->num_io_widgets);
+ 
+ 	int32 outChannels = 0;
+ 	if (audioGroup->playback_stream != NULL)
+@@ -155,9 +139,42 @@
+ 	TRACE("%s: request_channel_count: %" B_PRId32 "\n", __func__,
+ 		data->request_channel_count);
+ 
+-	if (data->request_channel_count >= (int)(sizeof(sChannels)
+-			/ sizeof(sChannels[0]))) {
+-		memcpy(data->channels, &sChannels, sizeof(sChannels));
++	// channel table: output channels, input channels (one stereo pair per
++	// input converter, the media add-on makes an "input N" output for each
++	// pair), then the buses
++	{
++		multi_channel_info table[4 * 4];
++		int32 count = 0;
++		const uint32 stereo[2] = {
++			B_CHANNEL_LEFT | B_CHANNEL_STEREO_BUS,
++			B_CHANNEL_RIGHT | B_CHANNEL_STEREO_BUS
++		};
++		for (int32 i = 0; i < outChannels && count < 16; i++, count++) {
++			table[count].channel_id = count;
++			table[count].kind = B_MULTI_OUTPUT_CHANNEL;
++			table[count].designations = stereo[i & 1];
++			table[count].connectors = 0;
++		}
++		for (int32 i = 0; i < inChannels && count < 16; i++, count++) {
++			table[count].channel_id = count;
++			table[count].kind = B_MULTI_INPUT_CHANNEL;
++			table[count].designations = stereo[i & 1];
++			table[count].connectors = 0;
++		}
++		for (int32 i = 0; i < 2 && count < 16; i++, count++) {
++			table[count].channel_id = count;
++			table[count].kind = B_MULTI_OUTPUT_BUS;
++			table[count].designations = stereo[i & 1];
++			table[count].connectors = B_CHANNEL_MINI_JACK_STEREO;
++		}
++		for (int32 i = 0; i < 2 && count < 16; i++, count++) {
++			table[count].channel_id = count;
++			table[count].kind = B_MULTI_INPUT_BUS;
++			table[count].designations = stereo[i & 1];
++			table[count].connectors = B_CHANNEL_MINI_JACK_STEREO;
++		}
++		if (data->request_channel_count >= count)
++			memcpy(data->channels, table, count * sizeof(table[0]));
+ 	}
+ 
+ 	if (audioGroup->playback_stream != NULL) {
+@@ -204,7 +221,7 @@
+ 
+ 	int32 inChannels = 0;
+ 	if (audioGroup->record_stream != NULL)
+-		inChannels = 2;
++		inChannels = 2 * (int32)max_c(1, audioGroup->record_stream->num_io_widgets);
+ 
+ 	int32 outChannels = 0;
+ 	if (audioGroup->playback_stream != NULL)
+@@ -483,6 +500,62 @@
+ }
+ 
+ 
++/*!	Loopback: the output mixers of many codecs (e.g. Realtek) also take the
++	input mixer (line in / mic / CD ...) as one of their inputs, so the analog
++	input can be heard on the output without any software. The driver mutes
++	these inputs at init; create a mute control ("Loopback mute", checked =
++	muted) for each of them, so that an application can switch them on.
++	The controls start muted, as the hardware was left by the init code.
++*/
++static void
++hda_create_loopback_controls(hda_multi* multi, uint32* index, uint32 parent,
++	hda_widget& widget)
++{
++	hda_audio_group* audioGroup = multi->group;
++
++	if (widget.type != WT_AUDIO_MIXER || widget.num_inputs < 2)
++		return;
++	if ((widget.capabilities.input_amplifier & AMP_CAP_MUTE) == 0)
++		return;
++
++	for (uint32 j = 0; j < widget.num_inputs; j++) {
++		if ((int32)j == widget.active_input)
++			continue;
++
++		hda_widget* input = hda_audio_group_get_widget(audioGroup,
++			widget.inputs[j]);
++		if (input == NULL || input->type != WT_AUDIO_MIXER)
++			continue;
++
++		if (*index >= MULTI_MAX_CONTROLS) {
++			ERROR("no room for loopback control of nid %" B_PRIu32 "\n",
++				widget.node_id);
++			return;
++		}
++
++		uint32 i = *index;
++		hda_multi_mixer_control control;
++		control.nid = widget.node_id;
++		control.input = true;
++		control.mute = AMP_MUTE;
++		control.gain = 0;
++		control.capabilities = widget.capabilities.input_amplifier;
++		control.index = j;
++		control.mix_control.id = MULTI_CONTROL_FIRSTID + i;
++		control.mix_control.master = MULTI_CONTROL_MASTERID;
++		control.mix_control.parent = parent;
++		control.mix_control.flags = B_MULTI_MIX_ENABLE;
++		control.mix_control.string = S_null;
++		control.type = B_MIX_MUTE;
++		strcpy(control.mix_control.name, "Loopback mute");
++		multi->controls[i] = control;
++		*index = i + 1;
++		TRACE("control nid %" B_PRIu32 " loopback mute (input %" B_PRIu32
++			" = nid %" B_PRIu32 ")\n", widget.node_id, j, input->node_id);
++	}
++}
++
++
+ static void
+ hda_create_control_for_complex(hda_multi* multi, uint32* index, uint32 parent,
+ 	hda_widget& widget, bool& gain, bool& mute)
+@@ -503,6 +576,7 @@
+ 		return;
+ 
+ 	TRACE("  create widget nid %" B_PRIu32 "\n", widget.node_id);
++	hda_create_loopback_controls(multi, index, parent, widget);
+ 	hda_create_channel_control(multi, index, parent, 0,
+ 		widget, false, widget.capabilities.output_amplifier, 0, gain, mute);
+ 

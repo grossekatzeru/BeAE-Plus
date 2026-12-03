@@ -1,6 +1,7 @@
---- a/hda_multi_audio.cpp	2026-12-03 05:14:01.133289676 +0000
-+++ b/hda_multi_audio.cpp	2026-12-03 05:14:34.426700042 +0000
-@@ -483,6 +483,62 @@
+diff -ruN a/hda/hda_multi_audio.cpp b/hda/hda_multi_audio.cpp
+--- a/hda/hda_multi_audio.cpp	2026-12-03 10:38:41.127012218 +0000
++++ b/hda/hda_multi_audio.cpp	2026-12-03 10:38:48.473848533 +0000
+@@ -500,6 +500,62 @@
  }
  
  
@@ -63,7 +64,7 @@
  static void
  hda_create_control_for_complex(hda_multi* multi, uint32* index, uint32 parent,
  	hda_widget& widget, bool& gain, bool& mute)
-@@ -503,6 +559,7 @@
+@@ -520,6 +576,7 @@
  		return;
  
  	TRACE("  create widget nid %" B_PRIu32 "\n", widget.node_id);
