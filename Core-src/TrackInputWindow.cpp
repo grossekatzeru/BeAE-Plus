@@ -167,8 +167,11 @@ BString TrackInputWindow::SourceLabel(int track)
 		return s;
 	}
 	if (t->source[0] == 0 || strcmp(t->source, MIX_SOURCE_EXTERNAL) == 0) {
-		if (Prefs.rec_input_pin.Length() > 0)
-			return Prefs.rec_input_pin;
+		if (Prefs.rec_input_pin.Length() > 0) {
+			BString s("1: ");								// первый входной АЦП (у второго подпись «2: ...»)
+			s << Prefs.rec_input_pin;
+			return s;
+		}
 		return BString(Language.get("TRK_SRC_SYSTEM"));
 	}
 	return BString(t->source);
@@ -306,7 +309,7 @@ void TrackInputWindow::_RebuildSources()
 
 	add(Language.get("TRK_SRC_SYSTEM"), "", systemSrc && !pinMarked);
 	for (size_t k = 0; k < pins.size(); k++) {
-		BString label("    ");
+		BString label("1: ");
 		label << pins[k];
 		BString value("@pin:");
 		value << pins[k];
