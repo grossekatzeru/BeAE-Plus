@@ -18,6 +18,7 @@ struct Saved {
 	int32	node;		// media_node::node
 	int32	param;		// ID параметра
 	int32	value;		// прежнее значение
+	bool	loopback;	// true - «Loopback mute», false - «Выключить звук» у входа карты
 };
 
 std::vector<Saved>	sSaved;
@@ -60,6 +61,18 @@ BDiscreteParameter *AsLoopback(BParameter *p)
 	return dynamic_cast<BDiscreteParameter*>(p);
 }
 
+// Заглушка («Выключить звук») входа карты с заданным именем группы: дискретный параметр в группе с этим именем.
+BDiscreteParameter *AsInputMute(BParameter *p, const char *inputName)
+{
+	if (inputName == NULL || inputName[0] == 0 || p == NULL || p->Type() != BParameter::B_DISCRETE_PARAMETER)
+		return NULL;
+	if (p->Kind() != NULL && strcmp(p->Kind(), B_INPUT_MUX) == 0)
+		return NULL;
+	if (p->Group() == NULL || p->Group()->Name() == NULL || strcmp(p->Group()->Name(), inputName) != 0)
+		return NULL;
+	return dynamic_cast<BDiscreteParameter*>(p);
+}
+
 }	// namespace
 
 bool HwMonitor::Available()
@@ -83,7 +96,7 @@ bool HwMonitor::Available()
 	return found;
 }
 
-status_t HwMonitor::Set(bool on)
+status_t HwMonitor::Set(bool on, const char *inputName)
 {
 	BMediaRoster *roster = BMediaRoster::Roster();
 	if (roster == NULL)
@@ -100,7 +113,11 @@ status_t HwMonitor::Set(bool on)
 		if (roster->GetParameterWebFor(nodes[i], &web) != B_OK || web == NULL)
 			continue;
 		for (int32 k = 0; k < web->CountParameters(); k++) {
-			BDiscreteParameter *d = AsLoopback(web->ParameterAt(k));
+			BParameter *p = web->ParameterAt(k);
+			BDiscreteParameter *d = AsLoopback(p);
+			bool loop = (d != NULL);
+			if (d == NULL)
+				d = AsInputMute(p, inputName);
 			if (d == NULL)
 				continue;
 			int32 value = 0;
@@ -108,22 +125,29 @@ status_t HwMonitor::Set(bool on)
 				size_t size = sizeof(value);
 				bigtime_t when = 0;
 				if (d->GetValue(&value, &size, &when) == B_OK) {
-					Saved s = { nodes[i].node, d->ID(), value };
+					Saved s = { nodes[i].node, d->ID(), value, loop };
 					sSaved.push_back(s);
 				}
 			}
 			int32 want = 0;				// on: 0 = не заглушено
 			if (!on) {
-				want = 1;				// запасной вариант, если прежнее значение не найдено: заглушить
+				bool have = false;
 				for (size_t s = 0; s < sSaved.size(); s++)
 					if (sSaved[s].node == nodes[i].node && sSaved[s].param == d->ID()) {
 						want = sSaved[s].value;
+						have = true;
 						break;
 					}
+				if (!have) {
+					if (!loop)
+						continue;		// вход, которого не трогали, не меняем
+					want = 1;			// петлю без запомненного значения глушим
+				}
 			}
 			status_t err = d->SetValue(&want, sizeof(want), 0);
-			fprintf(stderr, "BeAE: loopback '%s' (parameter %d) -> %d: %s\n", d->Name(), (int)d->ID(), (int)want, strerror(err));
-			if (err == B_OK)
+			fprintf(stderr, "BeAE: %s '%s' (parameter %d) -> %d: %s\n", loop ? "loopback" : "input mute",
+				d->Name(), (int)d->ID(), (int)want, strerror(err));
+			if (err == B_OK && loop)
 				result = B_OK;
 		}
 		delete web;

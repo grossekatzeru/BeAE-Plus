@@ -647,7 +647,12 @@ void TrackPanelView::ShowSourceMenu(int index)
 	if (chosen != NULL){
 		const int32 at = menu->IndexOf(chosen);
 		if (at >= 0 && at < (int32)values.size() && values[at] == "@monitor"){
-			if (HwMonitor::Set(!HwMonitor::IsOn()) != B_OK)
+			BString pin = Prefs.rec_input_pin;			// выбранный вход карты; пусто - тот, что стоит в системе
+			if (pin.Length() == 0){
+				std::vector<BString> pins;
+				AudioRecorder::ListCardInputs(pins, &pin);
+			}
+			if (HwMonitor::Set(!HwMonitor::IsOn(), pin.String()) != B_OK)
 				fprintf(stderr, "BeAE: hardware monitoring: no Loopback control found\n");
 		} else if (at >= 0 && at < (int32)values.size() && values[at].FindFirst("@pin2:") == 0){
 			BString pin;
