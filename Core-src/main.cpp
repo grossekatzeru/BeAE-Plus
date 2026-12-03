@@ -36,6 +36,7 @@
 #include <unistd.h>
 #include <View.h>
 
+#include "HwMonitor.h"
 #include "ByteSwap.h"
 #include "FileImport.h"
 #include "Globals.h"
@@ -93,6 +94,7 @@ void MyApplication::ReadyToRun()
 
 MyApplication::~MyApplication()
 {
+	HwMonitor::Restore();		// вернуть петлю карты, как была до включения мониторинга
 	Pool.ShutdownPlayer();		// Pool - глобальный объект и умирает позже приложения: без этого вход «BeAE» оставался в системном микшере
 	if (fOpenPanel)
 		delete fOpenPanel;

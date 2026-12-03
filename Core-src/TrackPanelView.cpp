@@ -21,6 +21,7 @@
 #include "OffsetWindow.h"
 #include "FxWindow.h"
 #include "AudioRecorder.h"
+#include "HwMonitor.h"
 
 #define HEADER_H	INDEXVIEW_HEIGHT		// верхняя полоска - на уровне обзорной панели
 // полоса дорожки: верхние POINTER_BAR_HEIGHT пикселей - как у полоски над волной
@@ -625,6 +626,11 @@ void TrackPanelView::ShowSourceMenu(int index)
 			add(label.String(), value.String(), strcmp(t->source, MIX_SOURCE_SYSTEM2) == 0 && pins[k] == Prefs.rec_input_pin2);
 		}
 	}
+	// аппаратный мониторинг: петля входа на выход в самой карте (если драйвер её даёт); не источник дорожки
+	if (HwMonitor::Available()){
+		add(NULL, NULL, false);
+		add(Language.get("TRK_MONITOR"), "@monitor", HwMonitor::IsOn());
+	}
 	if (!names.empty() || (t->source[0] && !legacy))
 		add(NULL, NULL, false);
 	bool found = false;
@@ -640,7 +646,10 @@ void TrackPanelView::ShowSourceMenu(int index)
 	BMenuItem *chosen = menu->Go(ConvertToScreen(BPoint(field.left, field.bottom + 1)), false, true, ConvertToScreen(field), false);
 	if (chosen != NULL){
 		const int32 at = menu->IndexOf(chosen);
-		if (at >= 0 && at < (int32)values.size() && values[at].FindFirst("@pin2:") == 0){
+		if (at >= 0 && at < (int32)values.size() && values[at] == "@monitor"){
+			if (HwMonitor::Set(!HwMonitor::IsOn()) != B_OK)
+				fprintf(stderr, "BeAE: hardware monitoring: no Loopback control found\n");
+		} else if (at >= 0 && at < (int32)values.size() && values[at].FindFirst("@pin2:") == 0){
 			BString pin;
 			values[at].CopyInto(pin, 6, values[at].Length() - 6);
 			Prefs.rec_input_pin2 = pin;
