@@ -6,9 +6,12 @@ the BeAE-Plus project. The first commit of this directory (`b8950fc`) is the
 original, unmodified source; every change is a separate commit, so
 `git diff b8950fc -- drivers/usb_audio` shows exactly what was changed.
 
-**Status: stage 1 is written but NOT compiled and NOT tested on Haiku.**
-Only a syntax check against the Haiku headers was done. Treat it as
-experimental.
+**Status.** The changes were written without a Haiku machine and then built
+and tested by the project owner (recording and playback with a Logitech USB
+Headset and a generic USB Audio Device, no clicks after the queue and volume
+fixes). Stage 2 (more than 2 channels) and several notes below were not
+tested. See `../HAIKU-DEVELOPERS.md` for the summary of what was verified.
+Treat it as experimental.
 
 Original code: Copyright (c) 2009-13 S.Zharski, MIT license.
 
