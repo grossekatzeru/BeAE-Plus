@@ -1,5 +1,7 @@
 # Haiku audio drivers: fixes and findings from the BeAE-Plus project
 
+(Russian version: `HAIKU-DEVELOPERS.ru.md`.)
+
 This document is for Haiku developers. It summarises what was found and
 changed in the `usb_audio` and `hda` kernel drivers and in the `multi_audio`
 media add-on while making multi-track recording and monitoring work in
